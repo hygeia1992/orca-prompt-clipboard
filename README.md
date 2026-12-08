@@ -12,7 +12,7 @@ The icon below the search box switches between card and list views; hover to see
 Requires Orca 1.4.293 or later. During install, Orca lists the sidebar, plugin storage, workspace and agent read, and terminal write permissions; review and approve them to enable the plugin.
 
 ```sh
-orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.2
+orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.3
 ```
 
 For local development, use these commands to check and load the plugin folder.

@@ -27,14 +27,14 @@ function hostWithAgents() {
 test('serializes prompt edits and retains favorites', async () => {
   const host = hostWithAgents()
   const worker = await mountWorker(main, { host })
-  const save = (title: string) => worker.request('prompts.change', { kind: 'save', id: null, title, text: '正文' })
-  await Promise.all([save('甲'), save('乙')])
+  const save = (title: string) => worker.request('prompts.change', { kind: 'save', id: null, title, text: 'Body' })
+  await Promise.all([save('Alpha'), save('Beta')])
   const entries = value(await worker.request('prompts.list'))
-  assert.deepEqual(entries.map((prompt) => prompt.title), ['乙', '甲'])
+  assert.deepEqual(entries.map((prompt) => prompt.title), ['Beta', 'Alpha'])
   const id = entries[0].id
   await worker.request('prompts.change', { kind: 'favorite', id })
-  const edited = value(await worker.request('prompts.change', { kind: 'save', id, title: '乙', text: '新正文' }))
-  assert.deepEqual(edited[0], { id, title: '乙', text: '新正文', favorite: true })
+  const edited = value(await worker.request('prompts.change', { kind: 'save', id, title: 'Beta', text: 'New body' }))
+  assert.deepEqual(edited[0], { id, title: 'Beta', text: 'New body', favorite: true })
   const deleted = value(await worker.request('prompts.change', { kind: 'delete', id }))
   assert.equal(deleted.length, 1)
   await worker.deactivate()
@@ -50,7 +50,7 @@ test('validates the current target again and sends a multiline paste without Ent
     })
   }, { host })
   const [prompt] = value(await worker.request('prompts.change', {
-    kind: 'save', id: null, title: '草稿', text: '第一行\r\n第二行'
+    kind: 'save', id: null, title: 'Draft', text: 'First line\r\nSecond line'
   }))
   const request = { id: prompt.id, mode: 'current' as const }
   host.respond('agents.list', { agents: [agentStatus('two')] })
@@ -64,7 +64,7 @@ test('validates the current target again and sends a multiline paste without Ent
   host.respond('agents.list', { agents: [agentStatus('one', 'done', 'other')] })
   assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
   const expectedPaste = {
-    terminalId: 'one', text: '\x1b[200~第一行\n第二行\x1b[201~', enter: false
+    terminalId: 'one', text: '\x1b[200~First line\nSecond line\x1b[201~', enter: false
   }
   assert.deepEqual(host.callsOf('terminal.sendText'), [expectedPaste, expectedPaste, expectedPaste])
   await worker.deactivate()
@@ -87,12 +87,12 @@ test('routes a selected Agent to its workspace and paired host', async () => {
       }
     })
   }, { host })
-  const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: '草稿', text: '正文' }))
+  const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: 'Draft', text: 'Body' }))
   assert.deepEqual(value(await worker.request('draft.targets')).options, [target])
   value(await worker.request('draft.fill', { mode: 'specified', id: prompt.id,
     environment: target.environment, workspaceId: target.workspaceId, terminalId: target.terminalId }))
   assert.deepEqual(writes, [{ environment: 'paired', workspaceId: 'other-workspace',
-    terminalId: 'other-terminal', text: '\x1b[200~正文\x1b[201~' }])
+    terminalId: 'other-terminal', text: '\x1b[200~Body\x1b[201~' }])
   assert.equal(host.callsOf('terminal.sendText').length, 0)
   await worker.deactivate()
 })
@@ -101,7 +101,7 @@ test('refuses terminal control characters before writing input', async () => {
   const host = hostWithAgents()
   const worker = await mountWorker(main, { host })
   const [prompt] = value(await worker.request('prompts.change', {
-    kind: 'save', id: null, title: '控制字符', text: 'before\x1b[201~after'
+    kind: 'save', id: null, title: 'Control characters', text: 'before\x1b[201~after'
   }))
   assert.deepEqual(await worker.request('draft.fill', {
     id: prompt.id, workspaceId: 'workspace', terminalId: 'one', environment: 'local', mode: 'specified'

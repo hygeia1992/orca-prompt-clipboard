@@ -100,7 +100,7 @@ async function hostTargets(environment, host, signal) {
 
 export async function specifiedTargets(signal) {
   const inventory = await command(null, ['environment', 'list'], signal).catch(() => null)
-  const hosts = [{ id: 'local', name: '本机' }, ...(inventory?.environments ?? [])]
+  const hosts = [{ id: 'local', name: 'This device' }, ...(inventory?.environments ?? [])]
   const results = await Promise.allSettled(hosts.map(({ id, name }) => hostTargets(id, name, signal)))
   signal.throwIfAborted()
   if (results.every((result) => result.status === 'rejected')) {
