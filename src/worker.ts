@@ -1,5 +1,5 @@
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Change, Prompt, Targets } from './protocol'
+import { RequestFailure, type Change, type Prompt, type RequestResult, type Targets } from './protocol'
 import * as cli from './orca-cli.mjs'
 
 const STORAGE_KEY = 'prompts'
@@ -8,24 +8,24 @@ const MAX_TEXT = 16000
 async function load(orca: OrcaWorkerApi): Promise<Prompt[]> {
   const data = await orca.storage.get(STORAGE_KEY)
   if (data === null) return []
-  if (!Array.isArray(data)) throw new Error('提示词库无法读取。')
+  if (!Array.isArray(data)) throw new RequestFailure('libraryUnreadable')
   return data as Prompt[]
 }
 
 function applyChange(prompts: Prompt[], change: Change): Prompt[] {
   if (change.kind === 'save') {
     if (typeof change.title !== 'string' || typeof change.text !== 'string') {
-      throw new Error('请填写标题和提示词。')
+      throw new RequestFailure('missingFields')
     }
     const title = change.title.trim()
     const text = change.text.replace(/\r\n?/g, '\n')
     if (!title || title.length > 120 || !text.trim() || text.length > MAX_TEXT) {
-      throw new Error('请输入 120 字以内的标题和 16000 字以内的提示词。')
+      throw new RequestFailure('invalidPrompt')
     }
     if (change.id === null) {
       return [{ id: globalThis.crypto.randomUUID(), title, text, favorite: false }, ...prompts]
     }
-    if (!prompts.some((prompt) => prompt.id === change.id)) throw new Error('这条提示词已被删除。')
+    if (!prompts.some((prompt) => prompt.id === change.id)) throw new RequestFailure('promptDeleted')
     return prompts.map((prompt) => prompt.id === change.id ? { ...prompt, title, text } : prompt)
   }
 
@@ -35,7 +35,7 @@ function applyChange(prompts: Prompt[], change: Change): Prompt[] {
       ? { ...prompt, favorite: !prompt.favorite }
       : prompt)
   }
-  throw new Error('未知的提示词操作。')
+  throw new RequestFailure('unknownChange')
 }
 
 async function targets(orca: OrcaWorkerApi): Promise<Targets> {
@@ -57,30 +57,41 @@ async function targets(orca: OrcaWorkerApi): Promise<Targets> {
 export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof cli,
   'currentTerminal' | 'specifiedTargets' | 'fillSpecified'> = cli): void {
   let pending = Promise.resolve()
-  orca.panels.handle('prompts.list', async () => {
+  // Orca normalizes exceptions crossing the panel bridge, so return business error codes in the response.
+  async function respond<T>(operation: () => Promise<T>): Promise<RequestResult<T>> {
+    try {
+      return { ok: true, value: await operation() }
+    } catch (error) {
+      if (error instanceof RequestFailure) return { ok: false, error: error.code }
+      orca.log(error instanceof Error ? error.stack ?? error.message : String(error))
+      return { ok: false, error: 'unexpectedError' }
+    }
+  }
+
+  orca.panels.handle('prompts.list', () => respond(async () => {
     await pending
     return load(orca)
-  })
+  }))
   orca.panels.handle('prompts.change', (change) => {
-    const write = pending.then(async () => {
+    const write = pending.then(() => respond(async () => {
       const prompts = applyChange(await load(orca), change)
       await orca.storage.set(STORAGE_KEY, prompts)
       orca.panels.post('prompts.changed', { prompts })
       return prompts
-    })
+    }))
     pending = write.then(() => {}, () => {})
     return write
   })
 
-  orca.panels.handle('draft.targets', (_, { signal }) => terminalCli.specifiedTargets(signal))
-  orca.panels.handle('draft.fill', async (request, { signal }) => {
+  orca.panels.handle('draft.targets', (_, { signal }) => respond(() => terminalCli.specifiedTargets(signal)))
+  orca.panels.handle('draft.fill', (request, { signal }) => respond(async () => {
     await pending
     const prompt = (await load(orca)).find((item) => item.id === request.id)
-    if (!prompt) throw new Error('这条提示词已被删除。')
+    if (!prompt) throw new RequestFailure('promptDeleted')
 
     // Keep terminal control characters outside the paste payload.
     if (/[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(prompt.text)) {
-      throw new Error('提示词含制表符或终端控制字符，请复制后手动粘贴。')
+      throw new RequestFailure('unsupportedCharacters')
     }
     // Both Orca text-only routes write raw bytes. Frame multiline drafts as one paste.
     const text = '\x1b[200~' + prompt.text + '\x1b[201~'
@@ -89,15 +100,15 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
       accepted = await terminalCli.fillSpecified(request, text, signal)
     } else {
       const current = await targets(orca)
-      if (!current.workspaceId) throw new Error('当前没有打开的工作区。')
+      if (!current.workspaceId) throw new RequestFailure('noWorkspace')
       const terminalId = await terminalCli.currentTerminal(current.workspaceId, signal)
       if (!terminalId || !current.options.some((target) => target.terminalId === terminalId)) {
-        throw new Error('当前终端没有可填入的空闲 Agent。请使用「填入指定 Agent」或复制。')
+        throw new RequestFailure('noCurrentAgent')
       }
       signal.throwIfAborted()
       accepted = (await orca.host.call('terminal.sendText', { terminalId, text, enter: false })).accepted
     }
-    if (!accepted) throw new Error('终端未接受草稿，请复制后手动粘贴。')
+    if (!accepted) throw new RequestFailure('draftRejected')
     return { accepted: true as const }
-  })
+  }))
 }

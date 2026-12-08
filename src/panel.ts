@@ -1,4 +1,4 @@
-import type { Change, DraftRequest, Prompt, SpecifiedTarget } from './protocol'
+import { RequestFailure, type Change, type DraftRequest, type Prompt, type RequestResult, type SpecifiedTarget } from './protocol'
 import { localize, type Message } from './i18n'
 
 const search = document.querySelector<HTMLInputElement>('#search')!
@@ -28,7 +28,7 @@ let busy = false
 let loaded = false
 let viewWrite = Promise.resolve()
 let languageWrite = Promise.resolve()
-let notice: { message: Message } | { error: string } | null = { message: 'loading' }
+let notice: { message: Message } | null = { message: 'loading' }
 
 const VIEW_KEY = 'prompt-view'
 const LANGUAGE_KEY = 'prompt-language'
@@ -69,7 +69,7 @@ function applyLanguage(preference: Language): void {
 
 function showNotice(next: typeof notice): void {
   notice = next
-  status.textContent = !next ? '' : 'error' in next ? locale.error(next.error) : m[next.message]
+  status.textContent = next ? m[next.message] : ''
 }
 
 function showView(view: View): void {
@@ -124,14 +124,24 @@ async function run(action: () => Promise<void>): Promise<void> {
   try {
     await action()
   } catch (error) {
-    showNotice({ error: error instanceof Error ? error.message : String(error) })
+    if (error instanceof RequestFailure) {
+      showNotice({ message: error.code })
+    } else {
+      console.error(error)
+      showNotice({ message: 'unexpectedError' })
+    }
   } finally {
     busy = false
   }
 }
 
+function unwrap<T>(result: RequestResult<T>): T {
+  if (!result.ok) throw new RequestFailure(result.error)
+  return result.value
+}
+
 async function change(input: Change): Promise<void> {
-  prompts = await orca.plugin.request('prompts.change', input)
+  prompts = unwrap(await orca.plugin.request('prompts.change', input))
   render()
 }
 
@@ -158,7 +168,7 @@ async function copy(prompt: Prompt): Promise<void> {
 }
 
 async function fill(request: DraftRequest): Promise<void> {
-  await orca.plugin.request('draft.fill', request, { timeoutMs: 30000 })
+  unwrap(await orca.plugin.request('draft.fill', request, { timeoutMs: 30000 }))
   picker.hidden = true
   choosing = null
   showNotice({ message: 'filled' })
@@ -168,7 +178,7 @@ async function chooseTarget(prompt: Prompt): Promise<void> {
   picker.hidden = true
   choosing = null
   showNotice({ message: 'findingAgents' })
-  const { options, incomplete } = await orca.plugin.request('draft.targets', undefined, { timeoutMs: 30000 })
+  const { options, incomplete } = unwrap(await orca.plugin.request('draft.targets', undefined, { timeoutMs: 30000 }))
   showNotice(incomplete ? { message: 'incomplete' } : null)
   if (!options.length) {
     showNotice({ message: incomplete ? 'noAgentsIncomplete' : 'noAgents' })
@@ -302,17 +312,17 @@ orca.plugin.on('prompts.changed', (event) => {
 applyLanguage(systemLanguage)
 void run(async () => {
   showNotice({ message: 'loading' })
-  const [entries, view, preferredLanguage] = await Promise.all([
-    orca.plugin.request('prompts.list'),
+  const [view, preferredLanguage] = await Promise.all([
     orca.storage.get(VIEW_KEY).catch(() => null),
     orca.storage.get(LANGUAGE_KEY).catch(() => null)
   ])
-  prompts = entries
+  applyLanguage(preferredLanguage === 'zh-CN' || preferredLanguage === 'en' ? preferredLanguage : systemLanguage)
+  language.disabled = false
+  prompts = unwrap(await orca.plugin.request('prompts.list'))
   showView(view === 'list' ? 'list' : 'cards')
   for (const button of viewButtons) button.disabled = false
   loaded = true
   add.disabled = false
-  language.disabled = false
   showNotice(null)
-  applyLanguage(preferredLanguage === 'zh-CN' || preferredLanguage === 'en' ? preferredLanguage : systemLanguage)
+  render()
 })

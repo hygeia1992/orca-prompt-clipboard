@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "prompt-clipboard",
   "name": "提示词剪贴板",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "repository": "https://github.com/hygeia1992/orca-prompt-clipboard",
   "description": "在侧栏保存、查找和复用提示词。",

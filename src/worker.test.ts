@@ -1,5 +1,11 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
+import type { RequestResult } from './protocol'
+
+function value<T>(result: RequestResult<T>): T {
+  if (!result.ok) throw new Error(result.error)
+  return result.value
+}
 
 const context = { workspaceId: 'workspace', branch: 'main', displayName: 'Test',
   terminals: [{ id: 'one' }, { id: 'two' }, { id: 'busy' }] }
@@ -23,13 +29,13 @@ test('serializes prompt edits and retains favorites', async () => {
   const worker = await mountWorker(main, { host })
   const save = (title: string) => worker.request('prompts.change', { kind: 'save', id: null, title, text: '正文' })
   await Promise.all([save('甲'), save('乙')])
-  const entries = await worker.request('prompts.list')
+  const entries = value(await worker.request('prompts.list'))
   assert.deepEqual(entries.map((prompt) => prompt.title), ['乙', '甲'])
   const id = entries[0].id
   await worker.request('prompts.change', { kind: 'favorite', id })
-  const edited = await worker.request('prompts.change', { kind: 'save', id, title: '乙', text: '新正文' })
+  const edited = value(await worker.request('prompts.change', { kind: 'save', id, title: '乙', text: '新正文' }))
   assert.deepEqual(edited[0], { id, title: '乙', text: '新正文', favorite: true })
-  const deleted = await worker.request('prompts.change', { kind: 'delete', id })
+  const deleted = value(await worker.request('prompts.change', { kind: 'delete', id }))
   assert.equal(deleted.length, 1)
   await worker.deactivate()
 })
@@ -43,20 +49,20 @@ test('validates the current target again and sends a multiline paste without Ent
       fillSpecified: async () => false
     })
   }, { host })
-  const [prompt] = await worker.request('prompts.change', {
+  const [prompt] = value(await worker.request('prompts.change', {
     kind: 'save', id: null, title: '草稿', text: '第一行\r\n第二行'
-  })
+  }))
   const request = { id: prompt.id, mode: 'current' as const }
   host.respond('agents.list', { agents: [agentStatus('two')] })
-  await assert.rejects(worker.request('draft.fill', request))
+  assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
   for (const agent of ['codex', 'claude', 'antigravity']) {
     host.respond('agents.list', { agents: [agentStatus('one', 'working', agent)] })
-    await assert.rejects(worker.request('draft.fill', request))
+    assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
     host.respond('agents.list', { agents: [agentStatus('one', 'done', agent), agentStatus('two')] })
-    await worker.request('draft.fill', request)
+    assert.deepEqual(value(await worker.request('draft.fill', request)), { accepted: true })
   }
   host.respond('agents.list', { agents: [agentStatus('one', 'done', 'other')] })
-  await assert.rejects(worker.request('draft.fill', request))
+  assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
   const expectedPaste = {
     terminalId: 'one', text: '\x1b[200~第一行\n第二行\x1b[201~', enter: false
   }
@@ -81,10 +87,10 @@ test('routes a selected Agent to its workspace and paired host', async () => {
       }
     })
   }, { host })
-  const [prompt] = await worker.request('prompts.change', { kind: 'save', id: null, title: '草稿', text: '正文' })
-  assert.deepEqual((await worker.request('draft.targets')).options, [target])
-  await worker.request('draft.fill', { mode: 'specified', id: prompt.id,
-    environment: target.environment, workspaceId: target.workspaceId, terminalId: target.terminalId })
+  const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: '草稿', text: '正文' }))
+  assert.deepEqual(value(await worker.request('draft.targets')).options, [target])
+  value(await worker.request('draft.fill', { mode: 'specified', id: prompt.id,
+    environment: target.environment, workspaceId: target.workspaceId, terminalId: target.terminalId }))
   assert.deepEqual(writes, [{ environment: 'paired', workspaceId: 'other-workspace',
     terminalId: 'other-terminal', text: '\x1b[200~正文\x1b[201~' }])
   assert.equal(host.callsOf('terminal.sendText').length, 0)
@@ -94,12 +100,25 @@ test('routes a selected Agent to its workspace and paired host', async () => {
 test('refuses terminal control characters before writing input', async () => {
   const host = hostWithAgents()
   const worker = await mountWorker(main, { host })
-  const [prompt] = await worker.request('prompts.change', {
+  const [prompt] = value(await worker.request('prompts.change', {
     kind: 'save', id: null, title: '控制字符', text: 'before\x1b[201~after'
-  })
-  await assert.rejects(worker.request('draft.fill', {
-    id: prompt.id, workspaceId: 'workspace', terminalId: 'one', environment: 'local', mode: 'specified'
   }))
+  assert.deepEqual(await worker.request('draft.fill', {
+    id: prompt.id, workspaceId: 'workspace', terminalId: 'one', environment: 'local', mode: 'specified'
+  }), { ok: false, error: 'unsupportedCharacters' })
   assert.equal(host.callsOf('terminal.sendText').length, 0)
+  await worker.deactivate()
+})
+
+test('logs unexpected failures and returns only the fallback error code', async () => {
+  const worker = await mountWorker({
+    default: (orca) => main.default(orca, {
+      currentTerminal: async () => null,
+      specifiedTargets: async () => { throw new Error('Unexpected test failure') },
+      fillSpecified: async () => false
+    })
+  }, { host: hostWithAgents() })
+  assert.deepEqual(await worker.request('draft.targets'), { ok: false, error: 'unexpectedError' })
+  assert.match(worker.logs.join('\n'), /Unexpected test failure/)
   await worker.deactivate()
 })

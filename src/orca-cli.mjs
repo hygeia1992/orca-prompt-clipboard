@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
+import { RequestFailure } from './protocol.ts'
 
 const run = promisify(execFile)
 const draftAgentNames = new Map([
@@ -103,7 +104,7 @@ export async function specifiedTargets(signal) {
   const results = await Promise.allSettled(hosts.map(({ id, name }) => hostTargets(id, name, signal)))
   signal.throwIfAborted()
   if (results.every((result) => result.status === 'rejected')) {
-    throw new Error('无法读取 Orca 的 Agent 列表。')
+    throw new RequestFailure('agentListUnavailable')
   }
   return {
     options: results.flatMap((result) => result.status === 'fulfilled' ? result.value.options : []),
@@ -117,16 +118,16 @@ export async function fillSpecified(target, text, signal) {
   try {
     options = (await hostTargets(environment, environment, signal)).options
   } catch {
-    throw new Error('无法连接所选 Orca 工作区，请重新选择。')
+    throw new RequestFailure('workspaceUnavailable')
   }
   if (!options.some((option) => option.workspaceId === workspaceId && option.terminalId === terminalId)) {
-    throw new Error('终端已关闭或 Agent 状态已变化，请重新选择。')
+    throw new RequestFailure('targetChanged')
   }
   signal.throwIfAborted()
   try {
     const result = await command(environment, ['terminal', 'send', '--terminal', terminalId, '--text', text], signal)
     return result.send?.handle === terminalId && result.send.accepted === true
   } catch {
-    throw new Error('无法确认草稿是否已填入，请先检查目标终端。')
+    throw new RequestFailure('draftUnconfirmed')
   }
 }

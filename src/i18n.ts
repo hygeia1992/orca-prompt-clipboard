@@ -41,7 +41,21 @@ const en = {
   viewSaveFailed: 'View switched, but the preference could not be saved.',
   saved: 'Saved.',
   deleted: 'Deleted.',
-  deletePrompt: 'Delete “{title}”?'
+  deletePrompt: 'Delete “{title}”?',
+  libraryUnreadable: 'The prompt library could not be read.',
+  missingFields: 'Enter a title and a prompt.',
+  invalidPrompt: 'Use up to 120 characters for the title and 16,000 for the prompt.',
+  promptDeleted: 'This prompt has been deleted.',
+  unknownChange: 'Unknown prompt action.',
+  unsupportedCharacters: 'This prompt contains tabs or terminal control characters. Copy and paste it manually.',
+  noWorkspace: 'No workspace is open.',
+  noCurrentAgent: 'No supported idle agent in the current terminal. Choose an agent or copy the prompt.',
+  draftRejected: 'The terminal did not accept the draft. Copy and paste it manually.',
+  agentListUnavailable: 'Could not read the Orca agent list.',
+  workspaceUnavailable: 'Could not connect to the selected Orca workspace. Choose again.',
+  targetChanged: 'The terminal closed or the agent state changed. Choose again.',
+  draftUnconfirmed: 'Could not confirm that the draft was filled. Check the target terminal first.',
+  unexpectedError: 'Something went wrong. Check the plugin logs for details.'
 }
 
 const zh: Record<keyof typeof en, string> = {
@@ -87,42 +101,32 @@ const zh: Record<keyof typeof en, string> = {
   viewSaveFailed: '视图已切换，无法保存视图偏好。',
   saved: '已保存。',
   deleted: '已删除。',
-  deletePrompt: '删除「{title}」？'
+  deletePrompt: '删除「{title}」？',
+  libraryUnreadable: '提示词库无法读取。',
+  missingFields: '请填写标题和提示词。',
+  invalidPrompt: '请输入 120 字以内的标题和 16000 字以内的提示词。',
+  promptDeleted: '这条提示词已被删除。',
+  unknownChange: '未知的提示词操作。',
+  unsupportedCharacters: '提示词含制表符或终端控制字符，请复制后手动粘贴。',
+  noWorkspace: '当前没有打开的工作区。',
+  noCurrentAgent: '当前终端没有可填入的空闲 Agent。请使用「填入指定 Agent」或复制。',
+  draftRejected: '终端未接受草稿，请复制后手动粘贴。',
+  agentListUnavailable: '无法读取 Orca 的 Agent 列表。',
+  workspaceUnavailable: '无法连接所选 Orca 工作区，请重新选择。',
+  targetChanged: '终端已关闭或 Agent 状态已变化，请重新选择。',
+  draftUnconfirmed: '无法确认草稿是否已填入，请先检查目标终端。',
+  unexpectedError: '操作遇到意外错误。详细信息见插件日志。'
 }
-
-const errorTranslations = new Map([
-  ['提示词库无法读取。', 'The prompt library could not be read.'],
-  ['请填写标题和提示词。', 'Enter a title and a prompt.'],
-  ['请输入 120 字以内的标题和 16000 字以内的提示词。', 'Use up to 120 characters for the title and 16,000 for the prompt.'],
-  ['这条提示词已被删除。', 'This prompt has been deleted.'],
-  ['未知的提示词操作。', 'Unknown prompt action.'],
-  ['提示词含制表符或终端控制字符，请复制后手动粘贴。', 'This prompt contains tabs or terminal control characters. Copy and paste it manually.'],
-  ['当前没有打开的工作区。', 'No workspace is open.'],
-  ['当前终端没有可填入的空闲 Agent。请使用「填入指定 Agent」或复制。', 'No supported idle agent in the current terminal. Choose an agent or copy the prompt.'],
-  ['终端未接受草稿，请复制后手动粘贴。', 'The terminal did not accept the draft. Copy and paste it manually.'],
-  ['无法读取 Orca 的 Agent 列表。', 'Could not read the Orca agent list.'],
-  ['无法连接所选 Orca 工作区，请重新选择。', 'Could not connect to the selected Orca workspace. Choose again.'],
-  ['终端已关闭或 Agent 状态已变化，请重新选择。', 'The terminal closed or the agent state changed. Choose again.'],
-  ['无法确认草稿是否已填入，请先检查目标终端。', 'Could not confirm that the draft was filled. Check the target terminal first.']
-])
 
 export type Message = keyof typeof en
 
 export function localize(locale: string): {
   language: 'zh-CN' | 'en'
   messages: Record<Message, string>
-  error(message: string): string
 } {
   const chinese = /^zh(?:-|$)/i.test(locale)
   return {
     language: chinese ? 'zh-CN' : 'en',
-    messages: chinese ? zh : en,
-    error(message: string): string {
-      if (chinese) return message
-      for (const [original, translated] of errorTranslations) {
-        if (message.includes(original)) return translated
-      }
-      return message
-    }
+    messages: chinese ? zh : en
   }
 }
