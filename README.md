@@ -2,7 +2,7 @@
 
 Add, edit, search, favorite, and copy prompts from the Orca sidebar. Prompts are stored in the plugin's own local storage.
 
-The icon below the search box switches between card and list views; hover to see the name. The language menu offers English or 中文. On first launch the plugin follows the system language and falls back to English when a translation is missing. It remembers the language and view you pick.
+The icon below the search box switches between card and list views; hover to see the name. The language menu offers English or Chinese. On first launch the plugin follows the system language and falls back to English when a translation is missing. It remembers the language and view you pick.
 
 - Native Chat: choose Copy, then paste into the Chat input.
 - Fill current agent fills the currently selected idle Codex, Claude, or Antigravity terminal. Choose an agent lists idle terminals for those three agents across workspaces and hosts, local and paired. Both options only fill a draft for you to review and submit.
