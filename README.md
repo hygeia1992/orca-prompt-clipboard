@@ -1,21 +1,21 @@
-# 提示词剪贴板
+# Prompt Clipboard
 
-在 Orca 侧栏新增、编辑、搜索、收藏和复制提示词。提示词保存于插件自己的本地存储。
+Add, edit, search, favorite, and copy prompts from the Orca sidebar. Prompts are stored in the plugin's own local storage.
 
-搜索框下方的图标可切换卡片和列表视图，悬停可查看名称。语言下拉可选择 English 或中文。首次打开时识别系统语言，缺少对应翻译时使用 English。插件会记住手动选择的语言和视图。
+The icon below the search box switches between card and list views; hover to see the name. The language menu offers English or 中文. On first launch the plugin follows the system language and falls back to English when a translation is missing. It remembers the language and view you pick.
 
-- 原生 Chat：点「复制」，再到 Chat 输入区粘贴。
-- 「填入当前 Agent」直接填入当前选中的空闲 Codex、Claude 或 Antigravity 终端。「填入指定 Agent」按工作区和主机列出本机与已配对主机上这三种 Agent 的空闲终端。两个入口都只填入草稿，由你确认后提交。
-- Orca 的终端布局有多个分栏组时，请用「填入指定 Agent」明确选中目标。
-- 其他终端 Agent、运行中的 Agent 和含终端控制字符的提示词可用复制粘贴。
+- Native Chat: choose Copy, then paste into the Chat input.
+- Fill current agent fills the currently selected idle Codex, Claude, or Antigravity terminal. Choose an agent lists idle terminals for those three agents across workspaces and hosts, local and paired. Both options only fill a draft for you to review and submit.
+- When Orca's terminal layout has multiple split groups, use Choose an agent to select the target explicitly.
+- Other terminal agents, running agents, and prompts containing terminal control characters can be copied and pasted.
 
-需要 Orca 1.4.293 或以上版本。安装时，Orca 会列出侧栏、插件存储、读取工作区和 Agent、写入终端的权限，请在确认后启用。
+Requires Orca 1.4.293 or later. During install, Orca lists the sidebar, plugin storage, workspace and agent read, and terminal write permissions; review and approve them to enable the plugin.
 
 ```sh
 orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.2
 ```
 
-本地开发时，可用以下命令检查并加载插件目录。
+For local development, use these commands to check and load the plugin folder.
 
 ```sh
 orca plugin validate . --json
