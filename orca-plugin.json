@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 2,
+  "id": "prompt-clipboard",
+  "name": "提示词剪贴板",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/hygeia1992/orca-prompt-clipboard",
+  "description": "在侧栏保存、查找和复用提示词。",
+  "engines": {
+    "orca": ">=1.4.293"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "prompt-clipboard",
+        "title": "提示词剪贴板",
+        "icon": "copy",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "terminal:send"
+    }
+  ]
+}

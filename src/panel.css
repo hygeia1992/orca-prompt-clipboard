@@ -1,0 +1,163 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: light dark; }
+html.light { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body {
+  margin: 0;
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+  font: 13px/1.5 var(--orca-font-sans, system-ui, sans-serif);
+}
+main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 52rem;
+  margin: auto;
+  padding: 14px;
+}
+footer {
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+header, .toolbar, .card-header, .actions { display: flex; align-items: center; gap: 8px; }
+header input { min-width: 0; flex: 1; }
+.toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  color: var(--orca-muted-foreground);
+}
+.toolbar label { display: flex; align-items: center; }
+.toolbar-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+button, input, textarea, select { font: inherit; }
+button, input:not([type=checkbox]), textarea, select {
+  padding: 5px 8px;
+  border: 1px solid var(--orca-input);
+  border-radius: var(--orca-radius, 6px);
+  color: inherit;
+  background: var(--orca-background);
+}
+button { cursor: pointer; }
+button:hover { background: var(--orca-accent); }
+button.primary { background: var(--orca-primary); color: var(--orca-primary-foreground); }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
+#language { padding: 3px 4px; }
+#view-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius, 6px);
+}
+#view-switch button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 25px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+}
+#view-switch button[aria-pressed="true"] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+#view-switch button:hover { border-color: var(--orca-border); }
+#view-switch button:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius, 6px);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.view-icon {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.view-icon::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  border-radius: 1px;
+  background: currentColor;
+}
+.cards-icon::before {
+  top: 0;
+  width: 6px;
+  height: 6px;
+  box-shadow: 8px 0, 0 8px, 8px 8px;
+}
+.list-icon::before {
+  top: 1px;
+  width: 14px;
+  height: 2px;
+  box-shadow: 0 5px, 0 10px;
+}
+form, article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius, 6px);
+  background: var(--orca-card);
+  color: var(--orca-card-foreground);
+}
+form { margin-bottom: 10px; }
+form input, form textarea, form select {
+  width: 100%;
+  min-width: 0;
+}
+#agent { text-overflow: ellipsis; }
+textarea { resize: vertical; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.card-header { justify-content: space-between; min-width: 0; }
+h2 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.star { border-color: transparent; font-size: 16px; }
+.actions { flex-wrap: wrap; }
+.preview {
+  color: var(--orca-muted-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+#prompts[data-view="list"] { gap: 0; }
+#prompts[data-view="list"] article {
+  gap: 4px;
+  padding: 6px 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--orca-border);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+#prompts[data-view="list"] .preview {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#prompts[data-view="list"] .actions { gap: 4px; }
+#prompts[data-view="list"] .actions button {
+  padding: 2px 5px;
+  font-size: 12px;
+}
+#prompts[data-view="list"] .star { padding: 0 5px; }
+#status { margin: 0 0 10px; color: var(--orca-muted-foreground); overflow-wrap: anywhere; }
+#status:empty { display: none; }

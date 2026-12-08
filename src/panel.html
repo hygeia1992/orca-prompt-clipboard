@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prompt Clipboard</title>
+  <link rel="stylesheet" href="./panel.css">
+  <script type="module" src="./panel.ts"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <input type="search" id="search" data-label="search" aria-label="Search prompts" placeholder="Search prompts">
+      <button id="add" data-text="add" class="primary" type="button" disabled>Add</button>
+    </header>
+    <div class="toolbar">
+      <label><input type="checkbox" id="favorites"> <span data-text="favoritesOnly">Favorites only</span></label>
+      <div class="toolbar-controls">
+        <select id="language" data-label="language" aria-label="Language" disabled>
+          <option value="en" lang="en">English</option>
+          <option value="zh-CN" lang="zh-CN">中文</option>
+        </select>
+        <div id="view-switch" data-label="view" role="group" aria-label="Prompt view">
+          <button type="button" data-view="cards" data-tooltip="Card view" aria-label="Card view" aria-pressed="true" disabled><span class="view-icon cards-icon" aria-hidden="true"></span></button>
+          <button type="button" data-view="list" data-tooltip="List view" aria-label="List view" aria-pressed="false" disabled><span class="view-icon list-icon" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+    <p id="status" role="status" aria-live="polite">Loading prompts…</p>
+    <form id="editor" hidden>
+      <h2 id="editor-heading">Add prompt</h2>
+      <label for="title" data-text="title">Title</label>
+      <input id="title" maxlength="120" required>
+      <label for="text" data-text="prompt">Prompt</label>
+      <textarea id="text" maxlength="16000" rows="7" required></textarea>
+      <div class="actions">
+        <button class="primary" type="submit" data-text="save">Save</button>
+        <button id="cancel-edit" type="button" data-text="cancel">Cancel</button>
+      </div>
+    </form>
+    <form id="picker" hidden>
+      <h2 data-text="selectAgent">Select a terminal agent</h2>
+      <select id="agent" data-label="terminalAgent" aria-label="Terminal agent" required></select>
+      <div class="actions">
+        <button id="fill-draft" data-text="fillDraft" class="primary" type="submit" disabled>Fill draft</button>
+        <button id="cancel-pick" type="button" data-text="cancel">Cancel</button>
+      </div>
+    </form>
+    <form id="remove" hidden>
+      <h2 id="remove-heading"></h2>
+      <div class="actions">
+        <button type="submit" data-text="confirmDelete">Delete prompt</button>
+        <button id="cancel-remove" type="button" data-text="cancel">Cancel</button>
+      </div>
+    </form>
+    <section id="prompts" data-label="prompts" data-view="cards" aria-label="Prompts"></section>
+    <footer data-text="supportedAgents">Draft filling currently supports Codex, Claude, and Antigravity terminals only.</footer>
+  </main>
+  <template id="card">
+    <article>
+      <div class="card-header">
+        <h2></h2>
+        <button type="button" data-action="favorite" class="star"></button>
+      </div>
+      <div class="preview"></div>
+      <div class="actions">
+        <button type="button" data-action="copy" data-text="copy">Copy</button>
+        <button type="button" data-action="current" data-text="current">Fill current agent</button>
+        <button type="button" data-action="specified" data-text="specified">Choose an agent</button>
+        <button type="button" data-action="edit" data-text="edit">Edit</button>
+        <button type="button" data-action="delete" data-text="delete">Delete</button>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
