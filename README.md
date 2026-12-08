@@ -12,7 +12,7 @@
 需要 Orca 1.4.293 或以上版本。安装时，Orca 会列出侧栏、插件存储、读取工作区和 Agent、写入终端的权限，请在确认后启用。
 
 ```sh
-orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.1
+orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.2
 ```
 
 本地开发时，可用以下命令检查并加载插件目录。
