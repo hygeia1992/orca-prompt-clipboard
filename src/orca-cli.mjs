@@ -37,9 +37,9 @@ function paneHandle(pane, leafId) {
   return paneHandle(pane.first, leafId) ?? paneHandle(pane.second, leafId)
 }
 
-async function environmentTerminal(environment, workspaceId, signal) {
+async function environmentTerminal(environment, workspaceId, signal, run = command) {
   try {
-    const result = await command(environment, [
+    const result = await run(environment, [
       'terminal', 'list', '--worktree', 'id:' + workspaceId, '--include-visual-layouts'
     ], signal)
     if (result.truncated) return { found: true, terminalId: null }
@@ -55,19 +55,22 @@ async function environmentTerminal(environment, workspaceId, signal) {
   }
 }
 
-export async function currentTerminal(workspaceId, signal) {
-  const local = await environmentTerminal('local', workspaceId, signal)
-  if (local.found) return local.terminalId
+export async function currentTerminal(workspaceId, signal, run = command) {
+  const local = await environmentTerminal('local', workspaceId, signal, run)
+  if (local.found) return { environment: 'local', terminalId: local.terminalId }
   signal?.throwIfAborted?.()
-  const inventory = await command(null, ['environment', 'list'], signal).catch(() => null)
+  const inventory = await run(null, ['environment', 'list'], signal).catch(() => null)
   const environments = inventory?.environments ?? []
   if (!environments.length) return null
   const results = await Promise.allSettled(
-    environments.map(({ id }) => environmentTerminal(id, workspaceId, signal))
+    environments.map((environment) => environmentTerminal(environment.id, workspaceId, signal, run))
   )
   signal?.throwIfAborted?.()
-  for (const result of results) {
-    if (result.status === 'fulfilled' && result.value.found) return result.value.terminalId
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i]
+    if (result.status === 'fulfilled' && result.value.found) {
+      return { environment: environments[i].id, terminalId: result.value.terminalId }
+    }
   }
   return null
 }

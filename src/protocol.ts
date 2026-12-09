@@ -3,7 +3,6 @@ export type Change =
   | { kind: 'save'; id: string | null; title: string; text: string }
   | { kind: 'favorite' | 'delete'; id: string }
 export type Target = { terminalId: string; label: string }
-export type Targets = { workspaceId: string | null; options: Target[] }
 export type SpecifiedTarget = Target & { environment: string; workspaceId: string; workspace: string; host: string }
 export type SpecifiedTargets = { options: SpecifiedTarget[]; incomplete: boolean }
 export type DraftRequest = { id: string; mode: 'current' } |

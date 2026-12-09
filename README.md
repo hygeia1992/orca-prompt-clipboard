@@ -9,10 +9,10 @@ The icon below the search box switches between card and list views; hover to see
 - When Orca's terminal layout has multiple split groups, use Choose an agent to select the target explicitly.
 - Other terminal agents, running agents, and prompts containing terminal control characters can be copied and pasted.
 
-Requires Orca 1.4.293 or later. During install, Orca lists the sidebar, plugin storage, workspace and agent read, and terminal write permissions; review and approve them to enable the plugin.
+Requires Orca 1.4.293 or later. During install, Orca lists the sidebar, plugin storage, and workspace read permissions; review and approve them to enable the plugin.
 
 ```sh
-orca plugin install hygeia1992/orca-prompt-clipboard@v0.1.3
+orca plugin install hygeia1992/orca-prompt-clipboard@v0.5.0
 ```
 
 For local development, use these commands to check and load the plugin folder.

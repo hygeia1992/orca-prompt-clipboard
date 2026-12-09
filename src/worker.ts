@@ -1,5 +1,5 @@
 import type { OrcaWorkerApi } from 'orca/worker'
-import { RequestFailure, type Change, type Prompt, type RequestResult, type Targets } from './protocol'
+import { RequestFailure, type Change, type Prompt, type RequestResult } from './protocol'
 import * as cli from './orca-cli.mjs'
 
 const STORAGE_KEY = 'prompts'
@@ -36,22 +36,6 @@ function applyChange(prompts: Prompt[], change: Change): Prompt[] {
       : prompt)
   }
   throw new RequestFailure('unknownChange')
-}
-
-async function targets(orca: OrcaWorkerApi): Promise<Targets> {
-  const context = await orca.host.call('workspace.readContext')
-  const workspaceId = context?.workspaceId
-  if (!workspaceId) return { workspaceId: null, options: [] }
-
-  const { agents } = await orca.host.call('agents.list')
-  const terminals = new Map(context.terminals.map((terminal) => [terminal.id, terminal]))
-  const options = agents.flatMap(({ terminalId, agent, title, state }) => {
-    const agentName = cli.draftAgentName(agent)
-    if (!terminalId || !agentName || state !== 'done' || !terminals.has(terminalId)) return []
-    return [{ terminalId, label: title || terminals.get(terminalId)?.title || agentName }]
-  })
-
-  return { workspaceId, options: [...new Map(options.map((target) => [target.terminalId, target])).values()] }
 }
 
 export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof cli,
@@ -99,14 +83,19 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
     if (request.mode === 'specified') {
       accepted = await terminalCli.fillSpecified(request, text, signal)
     } else {
-      const current = await targets(orca)
-      if (!current.workspaceId) throw new RequestFailure('noWorkspace')
-      const terminalId = await terminalCli.currentTerminal(current.workspaceId, signal)
-      if (!terminalId || !current.options.some((target) => target.terminalId === terminalId)) {
-        throw new RequestFailure('noCurrentAgent')
-      }
+      const context = await orca.host.call('workspace.readContext')
+      const workspaceId = context?.workspaceId
+      if (!workspaceId) throw new RequestFailure('noWorkspace')
+      // Find the focused terminal on the local host or a paired environment.
+      const focused = await terminalCli.currentTerminal(workspaceId, signal)
+      if (!focused) throw new RequestFailure('noCurrentAgent')
+      // Confirm it is still an idle supported agent, then fill through the same CLI path as Choose an agent.
+      const { options } = await terminalCli.specifiedTargets(signal)
+      const match = options.find((target) =>
+        target.environment === focused.environment && target.terminalId === focused.terminalId)
+      if (!match) throw new RequestFailure('noCurrentAgent')
       signal.throwIfAborted()
-      accepted = (await orca.host.call('terminal.sendText', { terminalId, text, enter: false })).accepted
+      accepted = await terminalCli.fillSpecified(match, text, signal)
     }
     if (!accepted) throw new RequestFailure('draftRejected')
     return { accepted: true as const }

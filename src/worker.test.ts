@@ -1,6 +1,3 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as cli from './orca-cli.mjs'
 import * as main from './worker'
@@ -13,17 +10,12 @@ function value<T>(result: RequestResult<T>): T {
 
 const context = { workspaceId: 'workspace', branch: 'main', displayName: 'Test',
   terminals: [{ id: 'one' }, { id: 'two' }, { id: 'busy' }] }
-const agentStatus = (terminalId: string | null, state = 'done', agent = 'codex') => ({
-  terminalId, agent, title: null, state, stateStartedAt: 0
-})
 
 function hostWithAgents() {
   return mockHost({
-    capabilities: ['storage:own', 'workspace:read', 'agent:read', 'terminal:send'],
+    capabilities: ['storage:own', 'workspace:read'],
     results: {
-      'workspace.readContext': context,
-      'agents.list': { agents: [agentStatus('one'), agentStatus('busy', 'working'), agentStatus('outside'), agentStatus(null)] },
-      'terminal.sendText': { accepted: true }
+      'workspace.readContext': context
     }
   })
 }
@@ -44,34 +36,55 @@ test('serializes prompt edits and retains favorites', async () => {
   await worker.deactivate()
 })
 
-test('validates the current target again and sends a multiline paste without Enter', async () => {
+test('fills the focused idle agent through the same CLI path as Choose an agent', async () => {
   const host = hostWithAgents()
+  const target = {
+    environment: 'local', workspaceId: 'workspace', workspace: 'Test',
+    host: 'This device', terminalId: 'one', label: 'Codex'
+  }
+  const fills: unknown[] = []
   const worker = await mountWorker({
     default: (orca) => main.default(orca, {
-      currentTerminal: async () => 'one',
-      specifiedTargets: async () => ({ options: [], incomplete: false }),
-      fillSpecified: async () => false
+      currentTerminal: async () => ({ environment: 'local', terminalId: 'one' }),
+      specifiedTargets: async () => ({ options: [target], incomplete: false }),
+      fillSpecified: async (received, text) => { fills.push({ received, text }); return true }
     })
   }, { host })
   const [prompt] = value(await worker.request('prompts.change', {
     kind: 'save', id: null, title: 'Draft', text: 'First line\r\nSecond line'
   }))
-  const request = { id: prompt.id, mode: 'current' as const }
-  host.respond('agents.list', { agents: [agentStatus('two')] })
-  assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
-  for (const agent of ['codex', 'claude', 'antigravity']) {
-    host.respond('agents.list', { agents: [agentStatus('one', 'working', agent)] })
-    assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
-    host.respond('agents.list', { agents: [agentStatus('one', 'done', agent), agentStatus('two')] })
-    assert.deepEqual(value(await worker.request('draft.fill', request)), { accepted: true })
-  }
-  host.respond('agents.list', { agents: [agentStatus('one', 'done', 'other')] })
-  assert.deepEqual(await worker.request('draft.fill', request), { ok: false, error: 'noCurrentAgent' })
-  const expectedPaste = {
-    terminalId: 'one', text: '\x1b[200~First line\nSecond line\x1b[201~', enter: false
-  }
-  assert.deepEqual(host.callsOf('terminal.sendText'), [expectedPaste, expectedPaste, expectedPaste])
+  assert.deepEqual(value(await worker.request('draft.fill', { id: prompt.id, mode: 'current' })), { accepted: true })
+  assert.deepEqual(fills, [{
+    received: target, text: '\x1b[200~First line\nSecond line\x1b[201~'
+  }])
+  assert.equal(host.callsOf('terminal.sendText').length, 0)
   await worker.deactivate()
+})
+
+test('refuses to fill current agent when no focused idle target matches', async () => {
+  const host = hostWithAgents()
+  const worker = await mountWorker({
+    default: (orca) => main.default(orca, {
+      currentTerminal: async () => ({ environment: 'local', terminalId: 'one' }),
+      specifiedTargets: async () => ({ options: [{ environment: 'paired', workspaceId: 'workspace', workspace: 'Test', host: 'Remote', terminalId: 'one', label: 'Codex' }], incomplete: false }),
+      fillSpecified: async () => { throw new Error('fillSpecified must not run') }
+    })
+  }, { host })
+  const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: 'Draft', text: 'Body' }))
+  assert.deepEqual(await worker.request('draft.fill', { id: prompt.id, mode: 'current' }),
+    { ok: false, error: 'noCurrentAgent' })
+
+  const noTerminal = await mountWorker({
+    default: (orca) => main.default(orca, {
+      currentTerminal: async () => null,
+      specifiedTargets: async () => ({ options: [], incomplete: false }),
+      fillSpecified: async () => { throw new Error('fillSpecified must not run') }
+    })
+  }, { host })
+  assert.deepEqual(await noTerminal.request('draft.fill', { id: prompt.id, mode: 'current' }),
+    { ok: false, error: 'noCurrentAgent' })
+  await worker.deactivate()
+  await noTerminal.deactivate()
 })
 
 test('routes a selected Agent to its workspace and paired host', async () => {
@@ -128,41 +141,29 @@ test('logs unexpected failures and returns only the fallback error code', async 
 })
 
 test('resolves currentTerminal on remote environments when not found locally', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-cli-mock-'))
-  const script = join(dir, 'orca')
-  const previous = process.env.ORCA_CLI_COMMAND
-  try {
-    writeFileSync(script, `#!/usr/bin/env node
-const args = process.argv.slice(2)
-const envIndex = args.indexOf('--environment')
-const env = envIndex >= 0 ? args[envIndex + 1] : null
-if (args[0] === 'environment' && args[1] === 'list') {
-  console.log(JSON.stringify({ ok: true, result: { environments: [{ id: 'env-remote', name: 'Remote' }] } }))
-} else if (args[0] === 'terminal' && args[1] === 'list') {
-  const wt = args[args.indexOf('--worktree') + 1].replace(/^id:/, '')
-  if (env === 'local' && wt === 'local-wt') {
-    console.log(JSON.stringify({ ok: true, result: {
-      visualLayouts: [{ worktreeId: 'local-wt', root: { type: 'group', activeTabId: 't1', tabs: [{ tabId: 't1', activeLeafId: 'l1', panes: { type: 'terminal', leafId: 'l1', connected: true, handle: 'term-local' } }] } }]
-    } }))
-  } else if (env === 'env-remote' && wt === 'remote-wt') {
-    console.log(JSON.stringify({ ok: true, result: {
-      visualLayouts: [{ worktreeId: 'remote-wt', root: { type: 'group', activeTabId: 't2', tabs: [{ tabId: 't2', activeLeafId: 'l2', panes: { type: 'terminal', leafId: 'l2', connected: true, handle: 'term-remote' } }] } }]
-    } }))
-  } else {
-    console.log(JSON.stringify({ ok: false }))
-    process.exit(1)
+  const signal = new AbortController().signal
+  const layout = (worktreeId: string, tabId: string, leafId: string, handle: string) => ({
+    visualLayouts: [{
+      worktreeId,
+      root: {
+        type: 'group', activeTabId: tabId,
+        tabs: [{ tabId, activeLeafId: leafId, panes: { type: 'terminal', leafId, connected: true, handle } }]
+      }
+    }]
+  })
+  const run = async (environment: string | null, args: string[]): Promise<any> => {
+    if (args[0] === 'environment' && args[1] === 'list') {
+      return { environments: [{ id: 'env-remote', name: 'Remote' }] }
+    }
+    if (args[0] === 'terminal' && args[1] === 'list') {
+      const worktree = args[args.indexOf('--worktree') + 1].replace(/^id:/, '')
+      if (environment === 'local' && worktree === 'local-wt') return layout('local-wt', 't1', 'l1', 'term-local')
+      if (environment === 'env-remote' && worktree === 'remote-wt') return layout('remote-wt', 't2', 'l2', 'term-remote')
+      return { visualLayouts: [] }
+    }
+    throw new Error('Unexpected CLI call: ' + JSON.stringify({ environment, args }))
   }
-}
-`)
-    chmodSync(script, 0o755)
-    process.env.ORCA_CLI_COMMAND = script
-    const signal = new AbortController().signal
-    assert.equal(await cli.currentTerminal('local-wt', signal), 'term-local')
-    assert.equal(await cli.currentTerminal('remote-wt', signal), 'term-remote')
-    assert.equal(await cli.currentTerminal('missing-wt', signal), null)
-  } finally {
-    if (previous === undefined) delete process.env.ORCA_CLI_COMMAND
-    else process.env.ORCA_CLI_COMMAND = previous
-    rmSync(dir, { recursive: true, force: true })
-  }
+  assert.deepEqual(await cli.currentTerminal('local-wt', signal, run), { environment: 'local', terminalId: 'term-local' })
+  assert.deepEqual(await cli.currentTerminal('remote-wt', signal, run), { environment: 'env-remote', terminalId: 'term-remote' })
+  assert.equal(await cli.currentTerminal('missing-wt', signal, run), null)
 })
