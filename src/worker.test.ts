@@ -1,4 +1,8 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import * as cli from './orca-cli.mjs'
 import * as main from './worker'
 import type { RequestResult } from './protocol'
 
@@ -121,4 +125,44 @@ test('logs unexpected failures and returns only the fallback error code', async 
   assert.deepEqual(await worker.request('draft.targets'), { ok: false, error: 'unexpectedError' })
   assert.match(worker.logs.join('\n'), /Unexpected test failure/)
   await worker.deactivate()
+})
+
+test('resolves currentTerminal on remote environments when not found locally', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-cli-mock-'))
+  const script = join(dir, 'orca')
+  const previous = process.env.ORCA_CLI_COMMAND
+  try {
+    writeFileSync(script, `#!/usr/bin/env node
+const args = process.argv.slice(2)
+const envIndex = args.indexOf('--environment')
+const env = envIndex >= 0 ? args[envIndex + 1] : null
+if (args[0] === 'environment' && args[1] === 'list') {
+  console.log(JSON.stringify({ ok: true, result: { environments: [{ id: 'env-remote', name: 'Remote' }] } }))
+} else if (args[0] === 'terminal' && args[1] === 'list') {
+  const wt = args[args.indexOf('--worktree') + 1].replace(/^id:/, '')
+  if (env === 'local' && wt === 'local-wt') {
+    console.log(JSON.stringify({ ok: true, result: {
+      visualLayouts: [{ worktreeId: 'local-wt', root: { type: 'group', activeTabId: 't1', tabs: [{ tabId: 't1', activeLeafId: 'l1', panes: { type: 'terminal', leafId: 'l1', connected: true, handle: 'term-local' } }] } }]
+    } }))
+  } else if (env === 'env-remote' && wt === 'remote-wt') {
+    console.log(JSON.stringify({ ok: true, result: {
+      visualLayouts: [{ worktreeId: 'remote-wt', root: { type: 'group', activeTabId: 't2', tabs: [{ tabId: 't2', activeLeafId: 'l2', panes: { type: 'terminal', leafId: 'l2', connected: true, handle: 'term-remote' } }] } }]
+    } }))
+  } else {
+    console.log(JSON.stringify({ ok: false }))
+    process.exit(1)
+  }
+}
+`)
+    chmodSync(script, 0o755)
+    process.env.ORCA_CLI_COMMAND = script
+    const signal = new AbortController().signal
+    assert.equal(await cli.currentTerminal('local-wt', signal), 'term-local')
+    assert.equal(await cli.currentTerminal('remote-wt', signal), 'term-remote')
+    assert.equal(await cli.currentTerminal('missing-wt', signal), null)
+  } finally {
+    if (previous === undefined) delete process.env.ORCA_CLI_COMMAND
+    else process.env.ORCA_CLI_COMMAND = previous
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

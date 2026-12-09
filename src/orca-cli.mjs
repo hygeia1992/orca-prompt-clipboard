@@ -37,20 +37,39 @@ function paneHandle(pane, leafId) {
   return paneHandle(pane.first, leafId) ?? paneHandle(pane.second, leafId)
 }
 
-export async function currentTerminal(workspaceId, signal) {
+async function environmentTerminal(environment, workspaceId, signal) {
   try {
-    const result = await command('local', [
+    const result = await command(environment, [
       'terminal', 'list', '--worktree', 'id:' + workspaceId, '--include-visual-layouts'
     ], signal)
-    if (result.truncated) return null
-    const root = result.visualLayouts?.find((layout) => layout.worktreeId === workspaceId)?.root
+    if (result.truncated) return { found: true, terminalId: null }
+    const layout = result.visualLayouts?.find((item) => item.worktreeId === workspaceId)
+    if (!layout) return { found: false, terminalId: null }
+    const root = layout.root
     // A split tab layout has multiple groups and does not expose the focused group.
-    if (root?.type !== 'group') return null
-    const tab = root.tabs.find((tab) => tab.tabId === root.activeTabId)
-    return tab ? paneHandle(tab.panes, tab.activeLeafId) : null
+    if (root?.type !== 'group') return { found: true, terminalId: null }
+    const tab = root.tabs.find((item) => item.tabId === root.activeTabId)
+    return { found: true, terminalId: tab ? paneHandle(tab.panes, tab.activeLeafId) : null }
   } catch {
-    return null
+    return { found: false, terminalId: null }
   }
+}
+
+export async function currentTerminal(workspaceId, signal) {
+  const local = await environmentTerminal('local', workspaceId, signal)
+  if (local.found) return local.terminalId
+  signal?.throwIfAborted?.()
+  const inventory = await command(null, ['environment', 'list'], signal).catch(() => null)
+  const environments = inventory?.environments ?? []
+  if (!environments.length) return null
+  const results = await Promise.allSettled(
+    environments.map(({ id }) => environmentTerminal(id, workspaceId, signal))
+  )
+  signal?.throwIfAborted?.()
+  for (const result of results) {
+    if (result.status === 'fulfilled' && result.value.found) return result.value.terminalId
+  }
+  return null
 }
 
 async function command(environment, args, signal) {
