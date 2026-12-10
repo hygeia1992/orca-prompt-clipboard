@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "prompt-clipboard",
   "name": "Prompt Clipboard",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "license": "MIT",
   "repository": "https://github.com/hygeia1992/orca-prompt-clipboard",
   "description": "Save, search, and reuse prompts from the Orca sidebar.",

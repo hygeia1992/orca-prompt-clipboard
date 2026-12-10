@@ -67,7 +67,15 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
     return write
   })
 
-  orca.panels.handle('draft.targets', (_, { signal }) => respond(() => terminalCli.specifiedTargets(signal)))
+  orca.panels.handle('draft.targets', (request, { signal }) => respond(async () => {
+    const all = await terminalCli.specifiedTargets(signal)
+    if (!(request as { currentWorkspace?: boolean } | undefined)?.currentWorkspace) return all
+    // Fallback from Fill current agent: only offer agents in the workspace that is open.
+    const context = await orca.host.call('workspace.readContext')
+    const workspaceId = context?.workspaceId
+    if (!workspaceId) throw new RequestFailure('noWorkspace')
+    return { ...all, options: all.options.filter((target) => target.workspaceId === workspaceId) }
+  }))
   orca.panels.handle('draft.fill', (request, { signal }) => respond(async () => {
     await pending
     const prompt = (await load(orca)).find((item) => item.id === request.id)
@@ -89,12 +97,21 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
       // Find the focused terminal on the local host or a paired environment.
       const focused = await terminalCli.currentTerminal(workspaceId, signal)
       if (!focused) throw new RequestFailure('noCurrentAgent')
-      // Paired hosts cannot report which of several terminals has focus; let the person pick.
-      if (focused.ambiguous) throw new RequestFailure('chooseAgent')
-      // Confirm it is still an idle supported agent, then fill through the same CLI path as Choose an agent.
       const { options } = await terminalCli.specifiedTargets(signal)
-      const match = options.find((target) =>
-        target.environment === focused.environment && target.terminalId === focused.terminalId)
+      let match
+      if (focused.ambiguous) {
+        // Focus is unknown (paired host with several terminals): stay inside this workspace.
+        const inWorkspace = options.filter((target) =>
+          target.workspaceId === workspaceId && target.environment === focused.environment)
+        if (!inWorkspace.length) throw new RequestFailure('noCurrentAgent')
+        // A single idle agent is unambiguous; otherwise let the person pick among them.
+        if (inWorkspace.length > 1) throw new RequestFailure('chooseAgent')
+        match = inWorkspace[0]
+      } else {
+        // Confirm it is still an idle supported agent, then fill through the same CLI path as Choose an agent.
+        match = options.find((target) =>
+          target.environment === focused.environment && target.terminalId === focused.terminalId)
+      }
       if (!match) throw new RequestFailure('noCurrentAgent')
       signal.throwIfAborted()
       accepted = await terminalCli.fillSpecified(match, text, signal)

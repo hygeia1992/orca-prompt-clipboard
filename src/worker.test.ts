@@ -190,17 +190,28 @@ test('does not trust the focus of a headless paired layout', async () => {
     { environment: 'remote', terminalId: null, ambiguous: true })
 })
 
-test('asks the panel to choose an agent when the focused terminal is ambiguous', async () => {
+test('ambiguous focus fills the only agent in the workspace and otherwise asks to choose', async () => {
   const host = hostWithAgents()
+  const target = (terminalId: string, workspaceId = 'workspace', environment = 'remote') => ({
+    environment, workspaceId, workspace: 'Test', host: 'Remote', terminalId, label: 'Codex'
+  })
+  let options: ReturnType<typeof target>[] = []
+  const fills: unknown[] = []
   const worker = await mountWorker({
     default: (orca) => main.default(orca, {
       currentTerminal: async () => ({ environment: 'remote', terminalId: null, ambiguous: true }),
-      specifiedTargets: async () => { throw new Error('specifiedTargets must not run') },
-      fillSpecified: async () => { throw new Error('fillSpecified must not run') }
+      specifiedTargets: async () => ({ options, incomplete: false }),
+      fillSpecified: async (received) => { fills.push(received); return true }
     })
   }, { host })
   const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: 'Draft', text: 'Body' }))
-  assert.deepEqual(await worker.request('draft.fill', { id: prompt.id, mode: 'current' }),
-    { ok: false, error: 'chooseAgent' })
+  const fill = () => worker.request('draft.fill', { id: prompt.id, mode: 'current' })
+  options = [target('a', 'other')]
+  assert.deepEqual(await fill(), { ok: false, error: 'noCurrentAgent' })
+  options = [target('a'), target('b'), target('c', 'other')]
+  assert.deepEqual(await fill(), { ok: false, error: 'chooseAgent' })
+  options = [target('a'), target('c', 'other'), target('d', 'workspace', 'local')]
+  assert.deepEqual(value(await fill()), { accepted: true })
+  assert.deepEqual(fills, [target('a')])
   await worker.deactivate()
 })

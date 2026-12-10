@@ -180,16 +180,16 @@ async function fillCurrent(prompt: Prompt): Promise<void> {
   } catch (error) {
     if (!(error instanceof RequestFailure) || error.code !== 'chooseAgent') throw error
     // The host cannot report the focused terminal; fall back to the explicit picker.
-    await chooseTarget(prompt)
+    await chooseTarget(prompt, true)
   }
 }
 
-async function chooseTarget(prompt: Prompt): Promise<void> {
+async function chooseTarget(prompt: Prompt, currentWorkspace = false): Promise<void> {
   picker.hidden = true
   choosing = null
   showNotice({ message: 'findingAgents' })
-  const { options, incomplete } = unwrap(await orca.plugin.request('draft.targets', undefined, { timeoutMs: 30000 }))
-  showNotice(incomplete ? { message: 'incomplete' } : null)
+  const { options, incomplete } = unwrap(await orca.plugin.request('draft.targets', currentWorkspace ? { currentWorkspace } : undefined, { timeoutMs: 30000 }))
+  showNotice(currentWorkspace ? { message: 'chooseAgent' } : incomplete ? { message: 'incomplete' } : null)
   if (!options.length) {
     showNotice({ message: incomplete ? 'noAgentsIncomplete' : 'noAgents' })
     return
