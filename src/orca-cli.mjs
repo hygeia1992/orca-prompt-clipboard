@@ -37,6 +37,18 @@ function paneHandle(pane, leafId) {
   return paneHandle(pane.first, leafId) ?? paneHandle(pane.second, leafId)
 }
 
+function terminalLeaves(pane) {
+  if (!pane) return []
+  if (pane.type === 'terminal') return pane.connected ? [pane.handle] : []
+  return [...terminalLeaves(pane.first), ...terminalLeaves(pane.second)]
+}
+
+// A paired server publishes a placeholder layout because the real tab focus lives in the
+// client UI. Its activeTabId always points at the first tab, so it must not be trusted.
+function isHeadlessLayout(root) {
+  return typeof root?.groupId === 'string' && root.groupId.startsWith('headless-terminals:')
+}
+
 async function environmentTerminal(environment, workspaceId, signal, run = command) {
   try {
     const result = await run(environment, [
@@ -46,6 +58,11 @@ async function environmentTerminal(environment, workspaceId, signal, run = comma
     const layout = result.visualLayouts?.find((item) => item.worktreeId === workspaceId)
     if (!layout) return { found: false, terminalId: null }
     const root = layout.root
+    if (isHeadlessLayout(root)) {
+      // Without a trustworthy focus, only a single terminal is unambiguous.
+      const leaves = (root.tabs ?? []).flatMap((item) => terminalLeaves(item.panes))
+      return leaves.length === 1 ? { found: true, terminalId: leaves[0] } : { found: true, terminalId: null, ambiguous: true }
+    }
     // A split tab layout has multiple groups and does not expose the focused group.
     if (root?.type !== 'group') return { found: true, terminalId: null }
     const tab = root.tabs.find((item) => item.tabId === root.activeTabId)
@@ -57,7 +74,7 @@ async function environmentTerminal(environment, workspaceId, signal, run = comma
 
 export async function currentTerminal(workspaceId, signal, run = command) {
   const local = await environmentTerminal('local', workspaceId, signal, run)
-  if (local.found) return { environment: 'local', terminalId: local.terminalId }
+  if (local.found) return { environment: 'local', terminalId: local.terminalId, ambiguous: Boolean(local.ambiguous) }
   signal?.throwIfAborted?.()
   const inventory = await run(null, ['environment', 'list'], signal).catch(() => null)
   const environments = inventory?.environments ?? []
@@ -69,7 +86,9 @@ export async function currentTerminal(workspaceId, signal, run = command) {
   for (let i = 0; i < results.length; i++) {
     const result = results[i]
     if (result.status === 'fulfilled' && result.value.found) {
-      return { environment: environments[i].id, terminalId: result.value.terminalId }
+      return {
+        environment: environments[i].id, terminalId: result.value.terminalId, ambiguous: Boolean(result.value.ambiguous)
+      }
     }
   }
   return null

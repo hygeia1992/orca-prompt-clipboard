@@ -5,7 +5,7 @@ export function currentTerminal(
   workspaceId: string,
   signal: AbortSignal,
   run?: (environment: string | null, args: string[], signal: AbortSignal) => Promise<any>
-): Promise<{ environment: string; terminalId: string | null } | null>
+): Promise<{ environment: string; terminalId: string | null; ambiguous?: boolean } | null>
 export function specifiedTargets(signal: AbortSignal): Promise<SpecifiedTargets>
 export function fillSpecified(
   target: Pick<SpecifiedTarget, 'environment' | 'workspaceId' | 'terminalId'>,

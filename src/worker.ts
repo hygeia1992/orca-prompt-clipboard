@@ -89,6 +89,8 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
       // Find the focused terminal on the local host or a paired environment.
       const focused = await terminalCli.currentTerminal(workspaceId, signal)
       if (!focused) throw new RequestFailure('noCurrentAgent')
+      // Paired hosts cannot report which of several terminals has focus; let the person pick.
+      if (focused.ambiguous) throw new RequestFailure('chooseAgent')
       // Confirm it is still an idle supported agent, then fill through the same CLI path as Choose an agent.
       const { options } = await terminalCli.specifiedTargets(signal)
       const match = options.find((target) =>

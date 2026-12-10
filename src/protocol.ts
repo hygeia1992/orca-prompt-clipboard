@@ -9,7 +9,7 @@ export type DraftRequest = { id: string; mode: 'current' } |
   { id: string; mode: 'specified' } & Pick<SpecifiedTarget, 'environment' | 'workspaceId' | 'terminalId'>
 
 export type RequestErrorCode = 'libraryUnreadable' | 'missingFields' | 'invalidPrompt' | 'promptDeleted' |
-  'unknownChange' | 'unsupportedCharacters' | 'noWorkspace' | 'noCurrentAgent' | 'draftRejected' |
+  'unknownChange' | 'unsupportedCharacters' | 'noWorkspace' | 'noCurrentAgent' | 'chooseAgent' | 'draftRejected' |
   'agentListUnavailable' | 'workspaceUnavailable' | 'targetChanged' | 'draftUnconfirmed' | 'unexpectedError'
 
 export class RequestFailure extends Error {

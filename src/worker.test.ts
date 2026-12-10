@@ -163,7 +163,44 @@ test('resolves currentTerminal on remote environments when not found locally', a
     }
     throw new Error('Unexpected CLI call: ' + JSON.stringify({ environment, args }))
   }
-  assert.deepEqual(await cli.currentTerminal('local-wt', signal, run), { environment: 'local', terminalId: 'term-local' })
-  assert.deepEqual(await cli.currentTerminal('remote-wt', signal, run), { environment: 'env-remote', terminalId: 'term-remote' })
+  assert.deepEqual(await cli.currentTerminal('local-wt', signal, run), { environment: 'local', terminalId: 'term-local', ambiguous: false })
+  assert.deepEqual(await cli.currentTerminal('remote-wt', signal, run), { environment: 'env-remote', terminalId: 'term-remote', ambiguous: false })
   assert.equal(await cli.currentTerminal('missing-wt', signal, run), null)
+})
+
+test('does not trust the focus of a headless paired layout', async () => {
+  const signal = new AbortController().signal
+  const tab = (tabId: string, handle: string) => ({
+    tabId, activeLeafId: 'leaf-' + tabId, panes: { type: 'terminal', leafId: 'leaf-' + tabId, connected: true, handle }
+  })
+  const layout = (tabs: unknown[]) => ({
+    visualLayouts: [{
+      worktreeId: 'wt',
+      root: { type: 'group', groupId: 'headless-terminals:wt', activeTabId: 'a', tabs }
+    }]
+  })
+  const make = (tabs: unknown[]) => async (environment: string | null, args: string[]): Promise<any> => {
+    if (args[0] === 'terminal' && args[1] === 'list') return environment === 'local' ? { visualLayouts: [] } : layout(tabs)
+    if (args[0] === 'environment') return { environments: [{ id: 'remote', name: 'Remote' }] }
+    throw new Error('Unexpected CLI call')
+  }
+  assert.deepEqual(await cli.currentTerminal('wt', signal, make([tab('a', 'term-a')])),
+    { environment: 'remote', terminalId: 'term-a', ambiguous: false })
+  assert.deepEqual(await cli.currentTerminal('wt', signal, make([tab('a', 'term-a'), tab('b', 'term-b')])),
+    { environment: 'remote', terminalId: null, ambiguous: true })
+})
+
+test('asks the panel to choose an agent when the focused terminal is ambiguous', async () => {
+  const host = hostWithAgents()
+  const worker = await mountWorker({
+    default: (orca) => main.default(orca, {
+      currentTerminal: async () => ({ environment: 'remote', terminalId: null, ambiguous: true }),
+      specifiedTargets: async () => { throw new Error('specifiedTargets must not run') },
+      fillSpecified: async () => { throw new Error('fillSpecified must not run') }
+    })
+  }, { host })
+  const [prompt] = value(await worker.request('prompts.change', { kind: 'save', id: null, title: 'Draft', text: 'Body' }))
+  assert.deepEqual(await worker.request('draft.fill', { id: prompt.id, mode: 'current' }),
+    { ok: false, error: 'chooseAgent' })
+  await worker.deactivate()
 })

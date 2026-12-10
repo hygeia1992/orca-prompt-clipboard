@@ -174,6 +174,16 @@ async function fill(request: DraftRequest): Promise<void> {
   showNotice({ message: 'filled' })
 }
 
+async function fillCurrent(prompt: Prompt): Promise<void> {
+  try {
+    await fill({ id: prompt.id, mode: 'current' })
+  } catch (error) {
+    if (!(error instanceof RequestFailure) || error.code !== 'chooseAgent') throw error
+    // The host cannot report the focused terminal; fall back to the explicit picker.
+    await chooseTarget(prompt)
+  }
+}
+
 async function chooseTarget(prompt: Prompt): Promise<void> {
   picker.hidden = true
   choosing = null
@@ -293,7 +303,7 @@ list.addEventListener('click', (event) => {
   switch (button.dataset.action) {
     case 'edit': openEditor(prompt); break
     case 'copy': void run(() => copy(prompt)); break
-    case 'current': void run(() => fill({ id: prompt.id, mode: 'current' })); break
+    case 'current': void run(() => fillCurrent(prompt)); break
     case 'specified': void run(() => chooseTarget(prompt)); break
     case 'favorite': void run(() => change({ kind: 'favorite', id: prompt.id })); break
     case 'delete':
