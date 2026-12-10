@@ -25,7 +25,7 @@ declare module 'orca' {
     'prompts.list': { output: RequestResult<Prompt[]> }
     'prompts.change': { input: Change; output: RequestResult<Prompt[]> }
     'draft.targets': { output: RequestResult<SpecifiedTargets> }
-    'draft.fill': { input: DraftRequest; output: RequestResult<{ accepted: true }> }
+    'draft.fill': { input: DraftRequest; output: RequestResult<{ accepted: true; target?: string }> }
   }
 
   interface PluginPanelEvents {

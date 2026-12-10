@@ -168,13 +168,17 @@ async function copy(prompt: Prompt): Promise<void> {
 }
 
 async function fill(request: DraftRequest): Promise<void> {
-  unwrap(await orca.plugin.request('draft.fill', request, { timeoutMs: 30000 }))
+  const { target } = unwrap(await orca.plugin.request('draft.fill', request, { timeoutMs: 30000 }))
   picker.hidden = true
   choosing = null
   showNotice({ message: 'filled' })
+  if (target) status.textContent += ' → ' + target
 }
 
 async function fillCurrent(prompt: Prompt): Promise<void> {
+  // Drop a picker left over from another workspace before deciding anything.
+  picker.hidden = true
+  choosing = null
   try {
     await fill({ id: prompt.id, mode: 'current' })
   } catch (error) {

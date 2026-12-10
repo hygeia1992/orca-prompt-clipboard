@@ -53,7 +53,7 @@ test('fills the focused idle agent through the same CLI path as Choose an agent'
   const [prompt] = value(await worker.request('prompts.change', {
     kind: 'save', id: null, title: 'Draft', text: 'First line\r\nSecond line'
   }))
-  assert.deepEqual(value(await worker.request('draft.fill', { id: prompt.id, mode: 'current' })), { accepted: true })
+  assert.deepEqual(value(await worker.request('draft.fill', { id: prompt.id, mode: 'current' })), { accepted: true, target: 'Test · Codex · This device' })
   assert.deepEqual(fills, [{
     received: target, text: '\x1b[200~First line\nSecond line\x1b[201~'
   }])
@@ -190,6 +190,22 @@ test('does not trust the focus of a headless paired layout', async () => {
     { environment: 'remote', terminalId: null, ambiguous: true })
 })
 
+test('does not trust the active tab of a real layout published by a paired host', async () => {
+  const signal = new AbortController().signal
+  const tab = (tabId: string, handle: string) => ({
+    tabId, activeLeafId: 'leaf-' + tabId, panes: { type: 'terminal', leafId: 'leaf-' + tabId, connected: true, handle }
+  })
+  const run = async (environment: string | null, args: string[]): Promise<any> => {
+    if (args[0] === 'environment') return { environments: [{ id: 'remote', name: 'Remote' }] }
+    if (environment === 'local') return { visualLayouts: [] }
+    return { visualLayouts: [{ worktreeId: 'wt', root: {
+      type: 'group', groupId: 'd13fab25-uuid', activeTabId: 'a', tabs: [tab('a', 'term-a'), tab('b', 'term-b')]
+    } }] }
+  }
+  assert.deepEqual(await cli.currentTerminal('wt', signal, run),
+    { environment: 'remote', terminalId: null, ambiguous: true })
+})
+
 test('ambiguous focus fills the only agent in the workspace and otherwise asks to choose', async () => {
   const host = hostWithAgents()
   const target = (terminalId: string, workspaceId = 'workspace', environment = 'remote') => ({
@@ -211,7 +227,7 @@ test('ambiguous focus fills the only agent in the workspace and otherwise asks t
   options = [target('a'), target('b'), target('c', 'other')]
   assert.deepEqual(await fill(), { ok: false, error: 'chooseAgent' })
   options = [target('a'), target('c', 'other'), target('d', 'workspace', 'local')]
-  assert.deepEqual(value(await fill()), { accepted: true })
+  assert.deepEqual(value(await fill()), { accepted: true, target: 'Test · Codex · Remote' })
   assert.deepEqual(fills, [target('a')])
   await worker.deactivate()
 })

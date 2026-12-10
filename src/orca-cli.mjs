@@ -58,9 +58,12 @@ async function environmentTerminal(environment, workspaceId, signal, run = comma
     const layout = result.visualLayouts?.find((item) => item.worktreeId === workspaceId)
     if (!layout) return { found: false, terminalId: null }
     const root = layout.root
-    if (isHeadlessLayout(root)) {
+    // A paired host's layout never tracks the tab in front on the client, so only the local one is trusted.
+    if (environment !== 'local' || isHeadlessLayout(root)) {
       // Without a trustworthy focus, only a single terminal is unambiguous.
-      const leaves = (root.tabs ?? []).flatMap((item) => terminalLeaves(item.panes))
+      const leaves = root?.type === 'group'
+        ? (root.tabs ?? []).flatMap((item) => terminalLeaves(item.panes))
+        : []
       return leaves.length === 1 ? { found: true, terminalId: leaves[0] } : { found: true, terminalId: null, ambiguous: true }
     }
     // A split tab layout has multiple groups and does not expose the focused group.

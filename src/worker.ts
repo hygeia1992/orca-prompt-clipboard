@@ -88,6 +88,7 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
     // Both Orca text-only routes write raw bytes. Frame multiline drafts as one paste.
     const text = '\x1b[200~' + prompt.text + '\x1b[201~'
     let accepted: boolean
+    let target: string | undefined
     if (request.mode === 'specified') {
       accepted = await terminalCli.fillSpecified(request, text, signal)
     } else {
@@ -115,8 +116,9 @@ export default function activate(orca: OrcaWorkerApi, terminalCli: Pick<typeof c
       if (!match) throw new RequestFailure('noCurrentAgent')
       signal.throwIfAborted()
       accepted = await terminalCli.fillSpecified(match, text, signal)
+      target = match.workspace + ' · ' + match.label + ' · ' + match.host
     }
     if (!accepted) throw new RequestFailure('draftRejected')
-    return { accepted: true as const }
+    return { accepted: true as const, target }
   }))
 }
